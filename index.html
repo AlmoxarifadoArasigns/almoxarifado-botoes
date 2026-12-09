@@ -608,7 +608,7 @@ function renderLastUpdate(){
 }
 
 
-const COLABORADORES=["TOCO","RAMALHO","LUAN","THAMI","DIEGO","WELTON","GILDO","WESLEY","DENIS","BELLA","JU","MARI","CAMINHÃO","SAVEIRO"];
+const COLABORADORES=["RAMALHO","LUAN","THAMI","DOUGLAS","WELTON","GILDO","WESLEY","DENIS","BELLA","JU","MARI","CAMINHÃO","SAVEIRO"];
 const COLABORADOR_ICONS={THAMI:"👩",BELLA:"👩",JU:"👩",MARI:"👩",CAMINHÃO:"🚚",SAVEIRO:"🚗"};
 const CATEGORIAS={
 "FERRAMENTAS":{icon:"🛠️",itens:["TRENA","ALICATE DECAPADOR","ALICATE DE CORTE","TUPIA","LIXADEIRA PLANA","SERRA TICO TICO","ESMERILHADEIRA","FERRO DE SOLDA PISTOLA","FERRO DE SOLDA","FERRO DE SOLDA DE PONTA","VENTOSA","SOPRADOR TÉRMICO","PARAFUSADEIRA"]},
@@ -658,21 +658,12 @@ let estoquePendingSave=false;
 let estoquePendingData=null;
 
 const ITENS_CADASTRADOS_REF = db.ref("itens_cadastrados");
-const ITENS_EXCLUIDOS_REF = db.ref("itens_excluidos");
 let itensCadastrados = {};
-let itensExcluidos = {}; 
-ITENS_EXCLUIDOS_REF.on("value",snapshot=>{
-  itensExcluidos=snapshot.val()&&typeof snapshot.val()==="object"?snapshot.val():{};
-  if($("stockControl")?.classList.contains("active"))renderStockControl();
-  renderCategories();
-  if(selectedCategory && $("item")?.classList.contains("active"))renderItems(selectedCategory);
-},error=>console.error("Erro ao sincronizar itens excluídos:",error));
-function isStockItemHidden(c,n){return itensExcluidos?.[getFirebasePart(c)]?.[getFirebasePart(n)]===true;}
 
 function getCategoriasCompletas(){
   const resultado={};
   Object.entries(CATEGORIAS).forEach(([categoria,dados])=>{
-    resultado[categoria]={icon:dados.icon,itens:dados.itens.filter(nome=>!isStockItemHidden(categoria,nome))};
+    resultado[categoria]={icon:dados.icon,itens:[...dados.itens]};
   });
   Object.entries(itensCadastrados||{}).forEach(([categoria,dados])=>{
     if(!dados || typeof dados!=="object")return;
@@ -681,7 +672,7 @@ function getCategoriasCompletas(){
     if(!resultado[nomeCategoria])resultado[nomeCategoria]={icon:"📦",itens:[]};
     Object.values(dados.itens||{}).forEach(reg=>{
       const nome=String(reg?.item||"").trim();
-      if(nome && !isStockItemHidden(nomeCategoria,nome) && !resultado[nomeCategoria].itens.some(x=>String(x).trim().toUpperCase()===nome.toUpperCase())){
+      if(nome && !resultado[nomeCategoria].itens.some(x=>String(x).trim().toUpperCase()===nome.toUpperCase())){
         resultado[nomeCategoria].itens.push(nome);
       }
     });
@@ -1597,6 +1588,7 @@ function findCustomItemRecord(c,n){
 }
 
 function renderStockItemActions(c,n){
+  if(!isCustomStockItem(c,n))return "";
   return `<div class="stock-item-actions">
     <button type="button" class="stock-item-action edit" title="Editar item" aria-label="Editar item" onclick='openEditItem(${JSON.stringify(c)},${JSON.stringify(n)})'>✏️</button>
     <button type="button" class="stock-item-action delete" title="Excluir item" aria-label="Excluir item" onclick='deleteCustomItem(${JSON.stringify(c)},${JSON.stringify(n)})'>🗑️</button>
@@ -1866,10 +1858,9 @@ function openNewItemModal(){
 
 function openEditItem(c,n){
   const found=findCustomItemRecord(c,n);
+  if(!found)return toast("⚠️ Não foi possível localizar esse item cadastrado.");
   const stock=getStockData(c,n);
-  editingItemOriginal=found
-    ? {categoria:found.categoria,nome:found.nome,catKey:found.catKey,itemKey:found.itemKey,criadoEm:found.reg?.criadoEm}
-    : {categoria:c,nome:n,base:true};
+  editingItemOriginal={categoria:found.categoria,nome:found.nome,catKey:found.catKey,itemKey:found.itemKey};
   populateNewItemCategories();
   $("editingItemCategory").value=found.categoria;
   $("editingItemName").value=found.nome;
@@ -1922,25 +1913,7 @@ async function saveNewItem(){
     const agora=new Date().toISOString();
     const updates={};
 
-    if(editingItemOriginal?.base){
-      const oldCat=editingItemOriginal.categoria,oldName=editingItemOriginal.nome;
-      const newCatKey=getFirebasePart(categoria),newItemKey=getFirebasePart(name);
-      const changed=!sameItem(oldCat,oldName,categoria,name);
-      if(changed){
-        updates[`itens_excluidos/${getFirebasePart(oldCat)}/${getFirebasePart(oldName)}`]=true;
-        updates[`estoque_v2/${getFirebasePart(oldCat)}/${getFirebasePart(oldName)}`]=null;
-      }
-      updates[`itens_cadastrados/${newCatKey}/categoria`]=categoria;
-      updates[`itens_cadastrados/${newCatKey}/itens/${newItemKey}`]={categoria,item:name,criadoEm:agora,atualizadoEm:agora};
-      updates[`estoque_v2/${newCatKey}/${newItemKey}`]={categoria,item:name,quantidade,minimo};
-      await db.ref().update(updates);
-      if(changed)delete estoque[getStockKey(oldCat,oldName)];
-      estoque[getStockKey(categoria,name)]={quantidade,minimo};
-      localStorage.setItem(ESTOQUE_STORAGE,JSON.stringify(estoque));
-      localStorage.setItem(ESTOQUE_META_STORAGE,JSON.stringify({updatedAt:Date.now(),source:"firebase"}));
-      closeNewItemModal();renderStockControl();renderCategories();
-      toast(`✅ ${name} atualizado e sincronizado!`);updateLastUpdate();
-    }else if(editingItemOriginal){
+    if(editingItemOriginal){
       const oldCatKey=editingItemOriginal.catKey;
       const oldItemKey=editingItemOriginal.itemKey;
       const oldStockKey=`estoque_v2/${getFirebasePart(editingItemOriginal.categoria)}/${getFirebasePart(editingItemOriginal.nome)}`;
@@ -1993,26 +1966,25 @@ async function saveNewItem(){
 
 async function deleteCustomItem(c,n){
   const found=findCustomItemRecord(c,n);
-  const categoria=found?.categoria||c,nome=found?.nome||n;
+  if(!found)return toast("⚠️ Não foi possível localizar esse item cadastrado.");
   if(!firebaseConnected)return toast("⚠️ Sem conexão com o Firebase. Conecte o aparelho e tente novamente.");
 
-  const ok=confirm(`Excluir definitivamente o item "${nome}"?\n\nIsso removerá o item do Almoxarifado e do Controle de Estoque em todos os aparelhos.\n\nO histórico antigo de movimentações será mantido.`);
+  const ok=confirm(`Excluir definitivamente o item "${found.nome}"?\n\nIsso removerá o item do Almoxarifado e do Controle de Estoque em todos os aparelhos.\n\nO histórico antigo de movimentações será mantido.`);
   if(!ok)return;
 
   try{
     const updates={};
-    if(found)updates[`itens_cadastrados/${found.catKey}/itens/${found.itemKey}`]=null;
-    else updates[`itens_excluidos/${getFirebasePart(categoria)}/${getFirebasePart(nome)}`]=true;
-    updates[`estoque_v2/${getFirebasePart(categoria)}/${getFirebasePart(nome)}`]=null;
+    updates[`itens_cadastrados/${found.catKey}/itens/${found.itemKey}`]=null;
+    updates[`estoque_v2/${getFirebasePart(found.categoria)}/${getFirebasePart(found.nome)}`]=null;
     await db.ref().update(updates);
 
-    delete estoque[getStockKey(categoria,nome)];
+    delete estoque[getStockKey(found.categoria,found.nome)];
     localStorage.setItem(ESTOQUE_STORAGE,JSON.stringify(estoque));
     localStorage.setItem(ESTOQUE_META_STORAGE,JSON.stringify({updatedAt:Date.now(),source:"firebase"}));
     renderStockControl();
     renderCategories();
-    if(selectedCategory===categoria && $("item")?.classList.contains("active"))renderItems(selectedCategory);
-    toast(`🗑️ ${nome} excluído e sincronizado!`);
+    if(selectedCategory===found.categoria && $("item")?.classList.contains("active"))renderItems(selectedCategory);
+    toast(`🗑️ ${found.nome} excluído e sincronizado!`);
     updateLastUpdate();
   }catch(error){
     console.error("Erro ao excluir item:",error);
@@ -2609,7 +2581,7 @@ setInterval(()=>{
 console.log("Arasigns pronto");
 </script>
 <footer class="app-footer">
-  <div class="footer-version">VERSÃO 2.4.9</div>
+  <div class="footer-version">VERSÃO 2.5.0</div>
   <div class="footer-update-line">
     <span class="footer-update-icon">🕒</span>
     <span>ÚLTIMA ATUALIZAÇÃO:</span>
