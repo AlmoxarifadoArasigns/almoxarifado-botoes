@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <meta name="theme-color" content="#08090b">
-<title>Arasigns — Almoxarifado e OS</title>
+<title>Arasigns — Almoxarifado e OS V2.5.3</title>
 <style>
 :root{--bg:#08090b;--card:#111214;--card2:#17181b;--line:#303136;--white:#f7f7f7;--muted:#a9aaae;--red:#ff1726;--orange:#ff6a00;--yellow:#ffd000;--green:#16d46b;--blue:#3498ff}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--white);font-family:Arial,Helvetica,sans-serif}body{min-height:100vh}.app{width:min(1200px,100%);margin:auto;padding:14px 16px 40px}
@@ -354,6 +354,19 @@ input,select,textarea{width:100%;background:#17181b;border:1px solid #35363a;bor
 .auto-refresh-info{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;color:#9db6c9;font-size:11px;font-weight:700;letter-spacing:.04em}
 .auto-refresh-track{height:5px;background:#263747;border-radius:99px;overflow:hidden}
 .auto-refresh-progress{height:100%;width:0%;background:linear-gradient(90deg,#22c55e,#f59e0b);border-radius:99px;transition:width .1s linear}
+
+/* REGISTRO DE IMAGEM — captura informada e visível */
+.photo-consent-overlay{display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.88);padding:18px;align-items:center;justify-content:center;overflow:auto}
+.photo-consent-overlay.open{display:flex}
+.photo-consent-card{width:min(560px,100%);background:#111419;border:1px solid #3a424d;border-radius:22px;padding:20px;box-shadow:0 20px 70px #000}
+.photo-consent-title{font-size:22px;font-weight:900;text-align:center;margin-bottom:10px}
+.photo-consent-notice{background:#182433;border:1px solid #315477;border-radius:14px;padding:13px;color:#dceeff;font-size:14px;line-height:1.55}
+.photo-preview{display:block;width:100%;max-height:280px;object-fit:cover;background:#050607;border:1px solid #39414a;border-radius:14px;margin-top:14px;transform:scaleX(-1)}
+.photo-consent-check{display:flex;align-items:flex-start;gap:10px;margin:14px 0;color:#eee;font-size:14px;line-height:1.45}
+.photo-consent-check input{width:20px;height:20px;flex:0 0 20px;margin-top:1px;accent-color:#ff7a18}
+.photo-camera-status{font-size:12px;color:#aeb8c4;text-align:center;margin-top:9px}
+.photo-admin-button{margin-top:10px;padding:8px 12px;border:1px solid #46617c;border-radius:10px;background:#172433;color:#b8dcff;font-weight:800;cursor:pointer}
+
 </style>
 </head>
 <body>
@@ -373,7 +386,7 @@ input,select,textarea{width:100%;background:#17181b;border:1px solid #35363a;bor
 <div class="home-grid">
 <button class="home-button almox" onclick="startMovement()">📦<br>ALMOXARIFADO</button>
 <button class="home-button nfc" onclick="openNfcMovement()">📡<br>LEITURA NFC</button>
-<button class="home-button estoque" onclick="openStockControl()">📦<br>CONTROLE DE<br>ESTOQUE</button><button class="home-button os" onclick="openOSDashboard()">🧾<br>ORDEM DE SERVIÇO</button><button class="home-button dashboard" onclick="openAlmoxDashboard()">📊<br>DASHBOARD</button><button class="home-button production" onclick="openProductionScreen()">🏭<br>PRODUÇÃO</button>
+<button class="home-button estoque" onclick="openStockControl()">📦<br>CONTROLE DE<br>ESTOQUE</button><button class="home-button os" onclick="openOSDashboard()">🧾<br>ORDEM DE SERVIÇO</button><button class="home-button dashboard" onclick="openAlmoxDashboard()">📊<br>DASHBOARD</button><button class="home-button" style="background:linear-gradient(120deg,#26384f,#456b91)" onclick="openMovementAudit()">🔎<br>AUDITORIA DE<br>MOVIMENTAÇÕES</button><button class="home-button production" onclick="openProductionScreen()">🏭<br>PRODUÇÃO</button>
 </div></div></section>
 
 
@@ -394,6 +407,14 @@ input,select,textarea{width:100%;background:#17181b;border:1px solid #35363a;bor
   <button class="export-history-button export-xml-almox" onclick="exportMovementsXML()">📄 BAIXAR XML DO HISTÓRICO</button>
   <button class="clear-history-button" onclick="clearAlmox()">🗑️ LIMPAR HISTÓRICO</button>
 </div></div></section>
+<section class="screen" id="movementAudit">
+ <div class="page-top"><button class="back-button" onclick="showScreen('home')">← INÍCIO</button><div class="page-title">🔎 AUDITORIA DE MOVIMENTAÇÕES</div><div></div></div>
+ <div class="card">
+  <div class="history-header"><div class="history-title">📸 REGISTROS COM IMAGEM</div><div class="history-count" id="auditCount">0 REGISTROS</div></div>
+  <p style="color:#aeb8c4;font-size:13px;line-height:1.5">Cada movimentação aparece separada. Use o botão para abrir a foto vinculada ao registro.</p>
+  <div id="auditMovementList"><div class="empty">Nenhuma movimentação encontrada.</div></div>
+ </div>
+</section>
 <section class="screen" id="nfcMovement">
 <div class="page-top"><button class="back-button" onclick="closeNfcMovement()">← INÍCIO</button><div class="page-title">📡 LEITURA NFC</div><div></div></div>
 <div class="card">
@@ -586,6 +607,7 @@ input,select,textarea{width:100%;background:#17181b;border:1px solid #35363a;bor
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js">renderLastUpdate();
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 <script>
 
 const LAST_UPDATE_KEY="arasigns_last_update";
@@ -633,6 +655,9 @@ const ordensRef=db.ref("ordens");
 const movimentacoesRef=db.ref("movimentacoes");
 const estoqueRef=db.ref("estoque_v2");
 const firebaseConnectionRef=db.ref(".info/connected");
+let movementCameraStream=null;
+let movementPhotoBlob=null;
+let movementPhotoConsent=false;
 let firebaseConnected=false;
 let firebaseLastError="";
 let almoxFirebaseReady=false;
@@ -706,6 +731,7 @@ movimentacoesRef.on("value",snapshot=>{
     localStorage.setItem(ALMOX_STORAGE,JSON.stringify(movimentacoes));
     almoxFirebaseReady=true;
     renderHistory();
+    if($("movementAudit")?.classList.contains("active"))renderMovementAudit();
     if($("almoxDashboard")?.classList.contains("active"))renderAlmoxDashboard();
     if($("stockCategoryOptions")) renderStockItems();
   }
@@ -1028,6 +1054,69 @@ function changeCartQty(i,delta){
 function removeCartItem(i){cartItems.splice(i,1);updateCartUI();renderCart()}
 function clearCart(){cartItems=[];updateCartUI();toast("🗑️ Carrinho limpo.");showScreen("category")}
 function backFromCart(){if(selectedCategory){renderItems(selectedCategory);showScreen("item")}else showScreen("category")}
+function openMovementPhotoModal(){
+  const modal=$("movementPhotoModal"),video=$("movementCameraPreview"),check=$("photoConsentCheck");
+  if(!modal||!video)return toast("Não foi possível abrir o registro de imagem.");
+  movementPhotoBlob=null;
+  check.checked=false;
+  $("photoStartCameraButton").disabled=true;
+  $("photoCaptureButton").disabled=true;
+  $("photoCameraStatus").textContent="Marque a ciência acima e ative a câmera frontal.";
+  if(movementCameraStream){video.srcObject=movementCameraStream;$("photoStartCameraButton").style.display="none";$("photoCaptureButton").disabled=true;$("photoCameraStatus").textContent="Câmera pronta. Confirme a ciência para capturar a imagem.";}
+  else{$("photoStartCameraButton").style.display="block";video.srcObject=null;}
+  check.onchange=()=>{$("photoStartCameraButton").disabled=!check.checked;$("photoCaptureButton").disabled=!(check.checked&&movementCameraStream);};
+  modal.classList.add("open");
+}
+function closeMovementPhotoModal(){
+  $("movementPhotoModal")?.classList.remove("open");
+  // A câmera é encerrada ao cancelar para não permanecer ligada sem necessidade.
+  if(movementCameraStream){movementCameraStream.getTracks().forEach(t=>t.stop());movementCameraStream=null;}
+  const video=$("movementCameraPreview");if(video)video.srcObject=null;
+  movementPhotoBlob=null;
+}
+async function startMovementCamera(){
+  if(!$("photoConsentCheck")?.checked)return toast("Confirme que está ciente do registro de imagem.");
+  if(!navigator.mediaDevices?.getUserMedia){$("photoCameraStatus").textContent="Este navegador não oferece acesso à câmera. Use Chrome/Edge atualizado em HTTPS.";return;}
+  try{
+    movementCameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}},audio:false});
+    const video=$("movementCameraPreview");video.srcObject=movementCameraStream;await video.play();
+    $("photoStartCameraButton").style.display="none";
+    $("photoCaptureButton").disabled=false;
+    $("photoCameraStatus").textContent="Câmera frontal ativa e visível. Confira o enquadramento e capture para concluir.";
+  }catch(error){
+    console.error("Câmera não iniciada:",error);
+    $("photoCameraStatus").textContent="Não foi possível acessar a câmera. Verifique a permissão do navegador e a conexão HTTPS.";
+    toast("Permita o uso da câmera para registrar a movimentação.");
+  }
+}
+async function captureMovementPhotoAndContinue(){
+  if(!$("photoConsentCheck")?.checked||!movementCameraStream)return toast("Confirme a ciência e ative a câmera antes de continuar.");
+  const video=$("movementCameraPreview");
+  if(!video.videoWidth||!video.videoHeight)return toast("A câmera ainda está iniciando. Tente novamente em instantes.");
+  const canvas=document.createElement("canvas");
+  // Foto leve para auditoria: largura máxima de 480 px, mantendo proporção.
+  const scale=Math.min(1,480/video.videoWidth);
+  canvas.width=Math.max(1,Math.round(video.videoWidth*scale));
+  canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+  const ctx=canvas.getContext("2d");ctx.translate(canvas.width,0);ctx.scale(-1,1);ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.48));
+  if(!blob)return toast("Falha ao capturar a imagem. Tente novamente.");
+  movementPhotoBlob=blob;movementPhotoConsent=true;
+  $("movementPhotoModal").classList.remove("open");
+  // Mantém a câmera ativa apenas durante o fluxo de movimentação; será encerrada após salvar.
+  await confirmCartMovement();
+}
+async function viewMovementPhoto(index){
+  const registro=movimentacoes[index];if(!registro?.fotoPath)return toast("Este registro não possui foto anexada.");
+  const senha=prompt("Senha do administrador para visualizar a foto:");
+  if(senha===null)return;
+  if(senha!=="007")return toast("Senha incorreta.");
+  try{
+    const url=await firebase.storage().ref(registro.fotoPath).getDownloadURL();
+    window.open(url,"_blank","noopener,noreferrer");
+  }catch(error){console.error("Erro ao abrir foto:",error);toast("Não foi possível acessar a foto. Verifique as regras do Firebase Storage.");}
+}
+
 async function confirmCartMovement(){
   if(!selectedMovement||!selectedEmployee||!cartItems.length){
     toast("Complete a movimentação e adicione itens.");
@@ -1039,6 +1128,11 @@ async function confirmCartMovement(){
     return;
   }
 
+  if(!movementPhotoBlob){
+    openMovementPhotoModal();
+    return;
+  }
+
   const itensParaSalvar=cartItems.map(x=>({
     categoria:x.categoria,
     item:x.item,
@@ -1047,11 +1141,19 @@ async function confirmCartMovement(){
 
   const agora=new Date().toLocaleString("pt-BR");
   const movimentosConfirmados=[];
+  let uploadedPhotoRef=null;
+  let photoPath="";
 
   // IMPORTANTE: a baixa agora é feita com TRANSACTION diretamente no item
   // do Firebase. Assim, se duas pessoas retirarem o mesmo material ao mesmo
   // tempo, uma não sobrescreve a quantidade da outra.
   try{
+    if(!movementPhotoConsent||!movementPhotoBlob)throw new Error("FOTO_NAO_CONFIRMADA");
+    const photoBatchId=`${Date.now()}_${Math.random().toString(36).slice(2,9)}`;
+    photoPath=`movimentacoes_fotos/${new Date().toISOString().slice(0,10)}/${photoBatchId}.jpg`;
+    uploadedPhotoRef=firebase.storage().ref(photoPath);
+    await uploadedPhotoRef.put(movementPhotoBlob,{contentType:"image/jpeg",customMetadata:{colaborador:String(selectedEmployee||""),movimento:String(selectedMovement||""),capturadoEm:new Date().toISOString()}});
+
     for(const x of itensParaSalvar){
       const path=`estoque_v2/${getFirebasePart(x.categoria)}/${getFirebasePart(x.item)}`;
       const ref=db.ref(path);
@@ -1097,7 +1199,8 @@ async function confirmCartMovement(){
         colaborador:selectedEmployee,
         categoria:x.categoria,
         item:x.item,
-        quantidade:x.quantidade
+        quantidade:x.quantidade,
+        fotoPath:photoPath
       });
     }
 
@@ -1107,6 +1210,9 @@ async function confirmCartMovement(){
     localStorage.setItem(ESTOQUE_STORAGE,JSON.stringify(estoque));
     localStorage.setItem(ESTOQUE_META_STORAGE,JSON.stringify({updatedAt:Date.now(),source:"firebase"}));
     await saveMovements();
+    movementPhotoBlob=null;movementPhotoConsent=false;
+    if(movementCameraStream){movementCameraStream.getTracks().forEach(t=>t.stop());movementCameraStream=null;}
+    const cameraVideo=$("movementCameraPreview");if(cameraVideo)cameraVideo.srcObject=null;
 
     // Áudio de confirmação somente após retirada salva com sucesso no Firebase.
     if(selectedMovement==="RETIRADA")playWithdrawalAudio();
@@ -1124,6 +1230,9 @@ async function confirmCartMovement(){
     setTimeout(()=>{renderHistory();showScreen("movement")},700);
   }catch(error){
     console.error("ERRO AO REGISTRAR MOVIMENTAÇÃO:",error);
+    if(uploadedPhotoRef){try{await uploadedPhotoRef.delete();}catch(photoDeleteError){console.warn("Não foi possível limpar a foto sem registro:",photoDeleteError);}}
+    movementPhotoBlob=null;movementPhotoConsent=false;
+    if(movementCameraStream){movementCameraStream.getTracks().forEach(t=>t.stop());movementCameraStream=null;}
 
     // Se alguma operação falhou, não fingimos que a baixa foi concluída.
     // Recarrega o estoque oficial para a tela voltar a refletir o Firebase.
@@ -1322,11 +1431,43 @@ registros.slice().reverse().slice(0,100).forEach(r=>{
     <div class="record-line">👤 <b>Colaborador:</b> ${escapeHtml(r.colaborador||"")}</div>
     <div class="record-line">📂 <b>Categoria:</b> ${escapeHtml(r.categoria||"")}</div>
     <div class="record-line">📦 <b>Item:</b> ${escapeHtml(r.item||"")}</div>
-    <div class="record-line">🔢 <b>Quantidade:</b> ${escapeHtml(r.quantidade??1)}</div>`;
+    <div class="record-line">🔢 <b>Quantidade:</b> ${escapeHtml(r.quantidade??1)}</div>
+    ${r.fotoPath?'<button type="button" class="photo-admin-button" data-photo-index="'+index+'">🔒 VER FOTO (ADMINISTRADOR)</button>':''}`;
   d.querySelector(".record-delete").addEventListener("click",()=>deleteMovement(index));
+  const photoButton=d.querySelector(".photo-admin-button");
+  if(photoButton)photoButton.addEventListener("click",()=>viewMovementPhoto(index));
   b.appendChild(d);
 });
 }
+function openMovementAudit(){
+  const senha=prompt("Senha do administrador para abrir a auditoria:");
+  if(senha===null)return;
+  if(senha!=="007")return toast("Senha incorreta.");
+  renderMovementAudit();
+  showScreen("movementAudit");
+}
+function renderMovementAudit(){
+  const box=$("auditMovementList"),count=$("auditCount");
+  if(!box||!count)return;
+  const registros=(Array.isArray(movimentacoes)?movimentacoes:[]).map((r,index)=>({r,index})).reverse();
+  count.textContent=registros.length+(registros.length===1?" REGISTRO":" REGISTROS");
+  if(!registros.length){box.innerHTML='<div class="empty">Nenhuma movimentação registrada.</div>';return;}
+  box.innerHTML="";
+  registros.forEach(({r,index})=>{
+    const card=document.createElement("div");card.className="record";
+    const retirada=r.movimento==="RETIRADA";
+    card.innerHTML=`
+      <div class="record-top"><div><div class="record-type">${retirada?"⬆️ RETIRADA":"⬇️ DEVOLUÇÃO"}</div><div class="record-date">${escapeHtml(r.dataHora||"")}</div></div><span class="history-count">${r.fotoPath?"📸 FOTO":"SEM FOTO"}</span></div>
+      <div class="record-line">👤 <b>Funcionário:</b> ${escapeHtml(r.colaborador||"")}</div>
+      <div class="record-line">📦 <b>Item:</b> ${escapeHtml(r.item||"")} • ${escapeHtml(r.quantidade??1)} un.</div>
+      <div class="record-line">📂 <b>Categoria:</b> ${escapeHtml(r.categoria||"")}</div>
+      ${r.fotoPath?'<button type="button" class="photo-admin-button" data-audit-photo="'+index+'">🔒 ABRIR FOTO</button>':'<div class="record-date" style="margin-top:10px">Este registro não possui imagem anexada.</div>'}`;
+    const btn=card.querySelector('[data-audit-photo]');
+    if(btn)btn.addEventListener("click",()=>viewMovementPhoto(index));
+    box.appendChild(card);
+  });
+}
+
 function deleteMovement(index){
   if(!Number.isInteger(index)||index<0||index>=movimentacoes.length){
     toast("Não foi possível localizar essa movimentação.");
@@ -2597,8 +2738,21 @@ setInterval(()=>{
 },1000);
 console.log("Arasigns pronto");
 </script>
+<div class="photo-consent-overlay" id="movementPhotoModal" role="dialog" aria-modal="true" aria-labelledby="photoConsentTitle">
+ <div class="photo-consent-card">
+  <div class="photo-consent-title" id="photoConsentTitle">📸 REGISTRO DE IMAGEM</div>
+  <div class="photo-consent-notice">Para auditoria da movimentação, uma foto da pessoa diante do tablet será capturada e vinculada a este registro. A câmera ficará visivelmente ativa durante a captura. As imagens serão armazenadas no Firebase da Arasigns.</div>
+  <label class="photo-consent-check"><input type="checkbox" id="photoConsentCheck"><span>Estou ciente do registro de imagem desta movimentação e de sua finalidade de auditoria.</span></label>
+  <video id="movementCameraPreview" class="photo-preview" autoplay muted playsinline></video>
+  <div class="photo-camera-status" id="photoCameraStatus">Marque a ciência acima e ative a câmera frontal.</div>
+  <button class="primary" id="photoStartCameraButton" onclick="startMovementCamera()" disabled>📷 ATIVAR CÂMERA FRONTAL</button>
+  <button class="confirm-button" id="photoCaptureButton" onclick="captureMovementPhotoAndContinue()" disabled>CAPTURAR FOTO E FINALIZAR</button>
+  <button class="cancel-button" onclick="closeMovementPhotoModal()">CANCELAR MOVIMENTAÇÃO</button>
+ </div>
+</div>
+
 <footer class="app-footer">
-  <div class="footer-version">VERSÃO 2.5.0</div>
+  <div class="footer-version">VERSÃO 2.5.2</div>
   <div class="footer-update-line">
     <span class="footer-update-icon">🕒</span>
     <span>ÚLTIMA ATUALIZAÇÃO:</span>
